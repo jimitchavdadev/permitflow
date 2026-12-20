@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  APPLICANT
+  REVIEWER
+  INSPECTOR
+}
+
+enum PermitType {
+  BUILDING
+  ZONING
+  EVENT
+  UTILITY_CUT
+}
+
+enum PermitStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  INSPECTION_SCHEDULED
+  APPROVED
+  REJECTED
+}
+
+enum FeeStatus {
+  UNPAID
+  PAID
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         UserRole
+  createdAt    DateTime @default(now())
+}
+
+model PermitApplication {
+  id             String                @id @default(uuid())
+  permitNumber   String                @unique
+  permitType     PermitType
+  applicantName  String
+  applicantEmail String
+  siteAddress    String
+  description    String
+  feeAmountCents Int
+  feeStatus      FeeStatus             @default(UNPAID)
+  feeReceiptRef  String?
+  status         PermitStatus          @default(SUBMITTED)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  documents      ChecklistDocument[]
+  inspections    Inspection[]
+  decisions      PermitDecisionLog[]
+  notifications  ApplicantNotification[]
+}
+
+model ChecklistDocument {
+  id          String            @id @default(uuid())
+  permitId    String
+  permit      PermitApplication @relation(fields: [permitId], references: [id], onDelete: Cascade)
+  docType     String
+  fileName    String
+  objectKey   String?
+  verified    Boolean           @default(false)
+  uploadedAt  DateTime          @default(now())
+}
+
+model Inspection {
+  id            String            @id @default(uuid())
+  permitId      String
+  permit        PermitApplication @relation(fields: [permitId], references: [id], onDelete: Cascade)
+  inspectorName String
+  scheduledFor  DateTime
+  outcome       String            @default("PENDING") // PENDING, PASSED, FAILED
+  notes         String?
+  createdAt     DateTime          @default(now())
+}
+
+model PermitDecisionLog {
+  id         String            @id @default(uuid())
+  permitId   String
+  permit     PermitApplication @relation(fields: [permitId], references: [id], onDelete: Cascade)
+  fromStatus PermitStatus?
+  toStatus   PermitStatus
+  actorEmail String
+  rationale  String
+  createdAt  DateTime          @default(now())
+}
+
+model ApplicantNotification {
+  id        String            @id @default(uuid())
+  permitId  String
+  permit    PermitApplication @relation(fields: [permitId], references: [id], onDelete: Cascade)
+  recipient String
+  subject   String
+  message   String
+  createdAt DateTime          @default(now())
+}
