@@ -1,0 +1,7 @@
+services:
+  postgres:
+    network_mode: host
+    command: ["-p", "15507"]
+
+  minio:
+    network_mode: host

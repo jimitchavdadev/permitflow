@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: permitflow-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-permitflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-permitflow_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-permitflow}
+    ports:
+      - "15507:5432"
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: permitflow-minio
+    command: ["server", "/data", "--address", ":19007", "--console-address", ":19017"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-permitflow_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-permitflow_minio_secret}
+    ports:
+      - "19007:19007"
+      - "19017:19017"
