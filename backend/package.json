@@ -10,7 +10,7 @@
     "prisma:push": "prisma db push",
     "prisma:seed": "ts-node prisma/seed.ts",
     "lint": "tsc --noEmit",
-    "test": "jest --runInBand"
+    "test": "jest --no-cache --runInBand"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.7",

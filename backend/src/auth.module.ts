@@ -1,10 +1,28 @@
-import { Body, Controller, Get, Injectable, Module, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  CanActivate,
+  Controller,
+  ExecutionContext,
+  ForbiddenException,
+  Get,
+  Injectable,
+  Module,
+  Post,
+  Req,
+  SetMetadata,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { AuthGuard, PassportModule, PassportStrategy } from '@nestjs/passport';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { IsEmail, IsString, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from './prisma.module';
+
+export const ROLES_KEY = 'roles';
+export const Roles = (...roles: string[]) => SetMetadata(ROLES_KEY, roles);
 
 class LoginDto {
   @IsEmail() email: string;
@@ -28,6 +46,25 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {}
+
+@Injectable()
+export class RolesGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const required = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (!required || required.length === 0) return true;
+    const req = context.switchToHttp().getRequest<{ user?: { role?: string } }>();
+    const role = req.user?.role;
+    if (!role || !required.includes(role)) {
+      throw new ForbiddenException(`Requires role: ${required.join(' or ')}`);
+    }
+    return true;
+  }
+}
 
 @Controller('auth')
 export class AuthController {
@@ -61,6 +98,7 @@ export class AuthController {
     }),
   ],
   controllers: [AuthController],
-  providers: [JwtStrategy],
+  providers: [JwtStrategy, RolesGuard],
+  exports: [RolesGuard],
 })
 export class AuthModule {}

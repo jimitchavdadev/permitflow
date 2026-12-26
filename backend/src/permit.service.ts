@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { FeeStatus, PermitStatus, PermitType } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { MinioService } from './minio.service';
@@ -17,7 +17,12 @@ export class PermitService {
 
   async listPermits() {
     return this.prisma.permitApplication.findMany({
-      include: { documents: true, inspections: true, decisions: { orderBy: { createdAt: 'desc' } }, notifications: { orderBy: { createdAt: 'desc' } } },
+      include: {
+        documents: true,
+        inspections: true,
+        decisions: { orderBy: { createdAt: 'desc' } },
+        notifications: { orderBy: { createdAt: 'desc' } },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -30,7 +35,7 @@ export class PermitService {
     description: string;
   }) {
     const permitNumber = `PRM-2026-${randomBytes(2).toString('hex').toUpperCase()}`;
-    const permit = await this.prisma.permitApplication.create({
+    return this.prisma.permitApplication.create({
       data: {
         permitNumber,
         permitType: input.permitType,
@@ -58,22 +63,25 @@ export class PermitService {
       },
       include: { documents: true, inspections: true, decisions: true, notifications: true },
     });
-    return permit;
   }
 
   async uploadDocument(permitId: string, docType: string, fileName: string, data: Buffer, contentType: string) {
     const permit = await this.prisma.permitApplication.findUnique({ where: { id: permitId } });
     if (!permit) throw new NotFoundException('Permit application not found');
-    const objectKey = `${permit.permitNumber}/${Date.now()}-${fileName}`;
+    const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const objectKey = `${permit.permitNumber}/${Date.now()}-${safeName}`;
     await this.minio.uploadBuffer(objectKey, data, contentType);
     return this.prisma.checklistDocument.create({
-      data: { permitId, docType, fileName, objectKey, verified: true },
+      data: { permitId, docType, fileName: safeName, objectKey, verified: true },
     });
   }
 
-  async payFee(permitId: string, actorEmail: string) {
+  async payFee(permitId: string) {
     const permit = await this.prisma.permitApplication.findUnique({ where: { id: permitId } });
     if (!permit) throw new NotFoundException('Permit application not found');
+    if (permit.feeStatus === FeeStatus.PAID) {
+      throw new ConflictException('Permit fee is already paid');
+    }
     const receiptRef = `RCPT-${randomBytes(3).toString('hex').toUpperCase()}`;
     return this.prisma.permitApplication.update({
       where: { id: permitId },
@@ -95,10 +103,13 @@ export class PermitService {
   async scheduleInspection(permitId: string, inspectorName: string, scheduledFor: string, actorEmail: string) {
     const permit = await this.prisma.permitApplication.findUnique({ where: { id: permitId } });
     if (!permit) throw new NotFoundException('Permit application not found');
+    if (permit.status === PermitStatus.APPROVED || permit.status === PermitStatus.REJECTED) {
+      throw new ConflictException(`Cannot schedule inspection for ${permit.status} permit`);
+    }
     await this.prisma.inspection.create({
-      data: { permitId, inspectorName, scheduledFor: new Date(scheduledFor), outcome: 'PENDING' },
+      data: { permitId, inspectorName: inspectorName.trim(), scheduledFor: new Date(scheduledFor), outcome: 'PENDING' },
     });
-    return this.transitionStatus(permitId, PermitStatus.INSPECTION_SCHEDULED, actorEmail, `Inspection scheduled with ${inspectorName}`);
+    return this.transitionStatus(permitId, PermitStatus.INSPECTION_SCHEDULED, actorEmail, `Inspection scheduled with ${inspectorName.trim()}`);
   }
 
   async transitionStatus(permitId: string, toStatus: PermitStatus, actorEmail: string, rationale: string) {
@@ -107,6 +118,9 @@ export class PermitService {
       include: { documents: true },
     });
     if (!permit) throw new NotFoundException('Permit application not found');
+    if (permit.status === PermitStatus.APPROVED || permit.status === PermitStatus.REJECTED) {
+      throw new ConflictException(`Permit is already ${permit.status}`);
+    }
 
     if (toStatus === PermitStatus.APPROVED) {
       if (permit.feeStatus !== FeeStatus.PAID) {
