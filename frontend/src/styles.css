@@ -1,5 +1,14 @@
+*, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; }
+.pf-shell { max-width: 1180px; margin: 0 auto; padding: 20px 16px; }
+.pf-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+.pf-grid { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }
 .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; }
-input, select { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 8px; font-size: 13px; }
+input, select { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 8px; font-size: 13px; }
 .btn { background: #0f766e; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+.btn:disabled, .btn-outline:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-outline { background: #fff; color: #0f766e; border: 1px solid #0f766e; border-radius: 8px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+.btn-danger { background: #be123c; color: #fff; border: none; border-radius: 8px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+@media (max-width: 820px) {
+  .pf-grid { grid-template-columns: 1fr; }
+}
